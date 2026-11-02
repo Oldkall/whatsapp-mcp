@@ -196,10 +196,29 @@ func extractTextContent(msg *waProto.Message) string {
 		return text
 	} else if extendedText := msg.GetExtendedTextMessage(); extendedText != nil {
 		return extendedText.GetText()
+	} else if contact := msg.GetContactMessage(); contact != nil {
+		return formatContactCard(contact.GetDisplayName(), contact.GetVcard())
+	} else if contacts := msg.GetContactsArrayMessage(); contacts != nil {
+		var parts []string
+		for _, c := range contacts.GetContacts() {
+			parts = append(parts, formatContactCard(c.GetDisplayName(), c.GetVcard()))
+		}
+		return strings.Join(parts, "\n")
 	}
 
-	// For now, we're ignoring non-text messages
+	// Other non-text, non-media messages are ignored
 	return ""
+}
+
+// formatContactCard renders a shared contact (vCard) as readable text so it is stored
+// and searchable like any message: "[contact] Name" followed by the raw vCard lines
+// (names, TEL, ORG, EMAIL), which carry the phone number.
+func formatContactCard(displayName, vcard string) string {
+	out := "[contact] " + displayName
+	if vcard != "" {
+		out += "\n" + vcard
+	}
+	return out
 }
 
 // SendMessageResponse represents the response for the send message API
@@ -1237,6 +1256,8 @@ func handleHistorySync(client *whatsmeow.Client, messageStore *MessageStore, his
 						content = conv
 					} else if ext := msg.Message.Message.GetExtendedTextMessage(); ext != nil {
 						content = ext.GetText()
+					} else {
+						content = extractTextContent(msg.Message.Message)
 					}
 				}
 
